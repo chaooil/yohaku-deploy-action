@@ -1,67 +1,60 @@
-name: Build & Push Docker Image
+name: Create and publish a Docker image
 
+# main 分支动了之后自动触发工作流
 on:
   push:
-    branches: [main, master]
-  workflow_dispatch:
+    branches: ['main']
 
+# 定义镜像地址和镜像名字
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository }}-yohaku-web
+  IMAGE_NAME: ${{ github.repository }}
 
 jobs:
-  build-and-push:
+  build-and-push-image:
     runs-on: ubuntu-latest
+    # 设置 GITHUB_TOKEN 的权限
     permissions:
       contents: read
       packages: write
-
+      attestations: write
+      id-token: write
+      # 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up QEMU (multi-platform)
-        uses: docker/setup-qemu-action@v3
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to Container Registry
-        uses: docker/login-action@v3
+        uses: actions/checkout@v6
+        with:
+          submodules: true
+      # 登录镜像地址
+      - name: Log in to the Container registry
+        uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Extract metadata
+      # 在工作流中提取标记镜像的 tags 和 labels
+      - name: Extract metadata (tags, labels) for Docker
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
-            type=sha,prefix=
-            type=ref,event=branch
-            type=raw,value=latest,enable={{is_default_branch}}
-
-      # ✅ 推荐：使用 secret 作为 build-arg，而非硬编码 ENV
-      # 如果你的 Dockerfile 已改为 ARG-only（不带 ENV 透传），用这个
+            type=raw,value=latest
+            type=sha
+      # 使用仓库的 Dockerfile 编译镜像，使用上个步骤中定义的 tags 和 labels，并推送至 ghcr.io，其中 build-args 负责在编译前声明变量值。
       - name: Build and push Docker image
-        uses: docker/build-push-action@v6
+        id: push
+        uses: docker/build-push-action@v7
         with:
           context: .
-          file: ./Dockerfile
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-          platforms: linux/amd64
           build-args: |
-            BASE_URL=${{ vars.BASE_URL || 'https://your-domain.com' }}
             S3_ACCESS_KEY=${{ secrets.S3_ACCESS_KEY }}
             S3_SECRET_KEY=${{ secrets.S3_SECRET_KEY }}
             WEBHOOK_SECRET=${{ secrets.WEBHOOK_SECRET }}
             TMDB_API_KEY=${{ secrets.TMDB_API_KEY }}
             GH_TOKEN=${{ secrets.GH_TOKEN }}
-          # 🔒 防止 secret 泄露到日志
-          no-cache-filters: builder
+            BASE_URL=${{ secrets.BASE_URL }}
+
