@@ -20,7 +20,7 @@ concurrency:
 env:
   HASH_FILE: build_hash
   SOURCE_REPO: innei-dev/Yohaku
-  SOURCE_REF: a945e18506a63667b9c807e2d6358e65f3ec2df4
+  SOURCE_REF: bc07cfa202e1ce639ac9aa0d258b76795a8f2e43
   BUILD_COMMAND: pnpm --filter @yohaku/web build:ci
   STANDALONE_SUBPATH: standalone/apps/web
 
